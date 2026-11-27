@@ -1,0 +1,892 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Teardown Store</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout concept: a drafting-table store. Every product is shown taken apart; one sticky scroll
+   hero opens a product, cards open on hover, and a detail view lets you drag and slide the parts. */
+:root{
+  --bg:#0b0d12; --bg2:#10131a; --panel:#141822; --line:#252b39; --line2:#323a4d;
+  --fg:#edf0f7; --mute:#8d96ab; --accent:#57e6d0; --accent-ink:#04201b;
+  --display:'Bricolage Grotesque','Segoe UI',system-ui,sans-serif;
+  --body:'Instrument Sans','Segoe UI',system-ui,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --hh:64px; --gut:clamp(16px,4vw,48px);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.5;margin:0;overflow-x:hidden}
+body.lock{overflow:hidden}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+
+/* header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;height:var(--hh);display:flex;align-items:center;justify-content:space-between;gap:16px;padding-inline:var(--gut);background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:var(--display);font-weight:800;font-size:1.15rem;letter-spacing:.02em}
+.logo svg{width:26px;height:26px}
+.nav{display:flex;align-items:center;gap:clamp(14px,3vw,34px)}
+.nav a{font-size:.9rem;color:var(--mute);text-decoration:none}
+.nav a:hover{color:var(--fg)}
+.cartbtn{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);background:transparent;border-radius:4px;padding:8px 14px;font-weight:500;font-size:.9rem}
+.cartbtn:hover{border-color:var(--accent)}
+.cartbtn b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:3px;background:var(--accent);color:var(--accent-ink);font-family:var(--mono);font-size:11px}
+
+/* hero */
+.hero{height:310svh;position:relative}
+.hero-sticky{position:sticky;top:calc(var(--hh) + env(safe-area-inset-top,0px));height:calc(100svh - var(--hh));min-height:520px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:stretch;padding-inline:var(--gut);gap:clamp(8px,3vw,40px);
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:64px 64px;background-position:-1px -1px}
+.hero-sticky::before{content:"";position:absolute;inset:0;background:radial-gradient(70% 60% at 68% 48%,transparent 0,var(--bg) 100%);opacity:.92;pointer-events:none}
+.hero-copy{position:relative;display:flex;flex-direction:column;justify-content:center;gap:22px;min-width:0;padding-block:24px}
+.eyebrow{color:var(--accent)}
+.hero h1{font-family:var(--display);font-weight:800;font-size:clamp(2.5rem,6.2vw,5.6rem);line-height:.94;letter-spacing:-.035em;text-wrap:balance}
+.lede{color:var(--mute);max-width:44ch;font-size:1.05rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line2);background:var(--bg2);border-radius:4px;padding:7px 12px;font-size:.85rem;color:var(--mute)}
+.chip:hover{color:var(--fg);border-color:var(--mute)}
+.chip[aria-pressed="true"]{border-color:var(--accent);color:var(--fg);background:color-mix(in srgb,var(--accent) 10%,var(--bg2))}
+.hero-buy{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+.hero-price{font-family:var(--display);font-weight:700;font-size:1.5rem;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:4px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:11px 18px;font-size:.95rem}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line2)}
+.btn.ghost:hover{border-color:var(--fg)}
+.meter{display:flex;align-items:center;gap:12px;color:var(--mute)}
+.meter .bar{flex:0 1 160px;height:2px;background:var(--line2);position:relative}
+.meter .bar i{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent)}
+.meter output{color:var(--fg);min-width:11ch}
+.hero-stage{position:relative;min-width:0;touch-action:pan-y;cursor:grab}
+.hero-stage:active{cursor:grabbing}
+.hint{position:absolute;left:0;bottom:14px;display:flex;align-items:center;gap:8px;color:var(--mute);pointer-events:none}
+.hint i{display:block;width:1px;height:26px;background:var(--accent);animation:drop 1.8s ease-in-out infinite}
+@keyframes drop{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+/* shop */
+.shop{padding:clamp(64px,10vw,120px) var(--gut) 40px}
+.shop-head{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap;margin-bottom:34px}
+.shop-head h2{font-family:var(--display);font-weight:800;font-size:clamp(2rem,4.4vw,3.6rem);line-height:1;letter-spacing:-.03em;text-wrap:balance}
+.shop-head p{color:var(--mute);max-width:42ch}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}
+.card{grid-column:span 4;display:flex;flex-direction:column;border:1px solid var(--line);background:var(--panel);border-radius:6px;overflow:hidden;min-width:0;transition:border-color .25s}
+.card:nth-child(1){grid-column:span 7}.card:nth-child(2){grid-column:span 5}
+.card:hover,.card:focus-within{border-color:var(--line2)}
+.stage{position:relative;height:clamp(280px,30vw,410px);cursor:pointer;
+  background:radial-gradient(60% 55% at 50% 55%,#1b2130 0,transparent 100%),linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:auto,32px 32px,32px 32px;background-color:var(--bg2)}
+.stage .tag{position:absolute;left:14px;top:12px;color:var(--mute);pointer-events:none}
+.stage .tag.r{left:auto;right:14px;color:var(--accent);opacity:0;transition:opacity .25s}
+.card:hover .tag.r,.card:focus-within .tag.r{opacity:1}
+.meta{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:18px 18px 4px}
+.meta h3{font-family:var(--display);font-weight:700;font-size:1.45rem;letter-spacing:-.02em;line-height:1.1}
+.meta .kind{color:var(--mute);font-size:.9rem}
+.price{font-family:var(--display);font-weight:600;font-size:1.15rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.card-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px 18px;margin-top:auto}
+.card-foot .mono{color:var(--mute)}
+.add{border:1px solid var(--line2);background:transparent;border-radius:4px;padding:9px 14px;font-weight:500;font-size:.88rem}
+.add:hover{border-color:var(--accent);color:var(--accent)}
+
+/* promise */
+.promise{padding:clamp(48px,8vw,100px) var(--gut)}
+.promise ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}
+.promise li{padding:26px 22px 8px 0;display:flex;flex-direction:column;gap:8px}
+.promise li+li{padding-left:22px;border-left:1px solid var(--line)}
+.promise strong{font-family:var(--display);font-size:1.2rem;font-weight:700;letter-spacing:-.01em}
+.promise span{color:var(--mute);font-size:.93rem}
+footer{border-top:1px solid var(--line);padding:34px var(--gut) 48px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;color:var(--mute);font-size:.9rem}
+
+/* gl + overlay */
+#gl{position:fixed;inset:0;width:100%;height:100%;z-index:35;pointer-events:none;display:block}
+#overlay{position:fixed;inset:0;z-index:36;pointer-events:none;overflow:hidden}
+.layer{position:absolute;inset:0}
+.layer svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.layer line{stroke:var(--accent);stroke-width:1;opacity:.75}
+.layer circle{fill:var(--accent)}
+.co{position:absolute;left:0;top:0;width:156px;padding:5px 9px;background:color-mix(in srgb,var(--bg) 78%,transparent);border-left:2px solid var(--accent);font-family:var(--mono);font-size:10.5px;line-height:1.35;will-change:transform,opacity}
+.co b{display:block;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--fg)}
+.co span{color:var(--mute)}
+.co.r{border-left:0;border-right:2px solid var(--accent);text-align:right}
+
+/* modal */
+.modal{position:fixed;inset:calc(var(--hh) + env(safe-area-inset-top,0px)) 0 0 0;z-index:30;background:var(--bg);display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,.9fr)}
+.modal[hidden]{display:none!important}
+.m-stage{position:relative;min-width:0;touch-action:pan-y;cursor:grab;margin:18px 0 18px var(--gut);
+  background:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:40px 40px;background-color:var(--bg2);border:1px solid var(--line);border-radius:6px}
+.m-panel{display:flex;flex-direction:column;gap:20px;overflow-y:auto;padding:58px var(--gut) 32px 36px;min-width:0}
+.m-close{position:absolute;right:var(--gut);top:14px;z-index:3;border:1px solid var(--line2);background:var(--bg);border-radius:4px;padding:8px 14px;font-size:.88rem}
+.m-close:hover{border-color:var(--accent)}
+.m-panel h2{font-family:var(--display);font-weight:800;font-size:clamp(2rem,3.4vw,3rem);letter-spacing:-.03em;line-height:1}
+.m-panel .kind{color:var(--accent)}
+.m-panel p{color:var(--mute)}
+.specs{display:flex;flex-wrap:wrap;gap:6px}
+.specs span{border:1px solid var(--line2);border-radius:3px;padding:4px 9px;font-size:.8rem;color:var(--fg)}
+.slider{display:grid;gap:8px}
+.slider label{display:flex;justify-content:space-between;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--accent);height:24px;background:transparent}
+.plist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.plist li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;padding:10px 4px;border-bottom:1px solid var(--line);cursor:default}
+.plist li:hover,.plist li.on{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.plist .n{font-family:var(--mono);font-size:11px;color:var(--accent);grid-row:span 2;padding-top:3px}
+.plist .t{font-weight:500}
+.plist .s{color:var(--mute);font-size:.85rem;grid-column:2}
+.plist .q{font-family:var(--mono);font-size:11px;color:var(--mute);grid-row:span 2;align-self:center}
+.m-buy{display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--bg);padding-block:14px;border-top:1px solid var(--line);margin-top:auto}
+
+/* cart */
+.scrim{position:fixed;inset:0;z-index:60;background:rgba(4,6,10,.62)}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:70;width:min(440px,100%);background:var(--panel);border-left:1px solid var(--line2);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);transform:translateX(0);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.drawer[hidden],.scrim[hidden]{display:none!important}
+.d-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
+.d-head h2{font-family:var(--display);font-size:1.3rem;font-weight:700}
+.d-body{flex:1;overflow-y:auto;padding:6px 22px}
+.d-foot{border-top:1px solid var(--line);padding:18px 22px 22px;display:grid;gap:12px}
+.line{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.line h3{font-size:1rem;font-weight:600}
+.line .kind{color:var(--mute);font-size:.85rem}
+.qty{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:4px}
+.qty button{width:30px;height:30px;border:0;background:transparent}
+.qty button:hover{color:var(--accent)}
+.qty output{min-width:26px;text-align:center;font-family:var(--mono);font-size:13px}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:.82rem;padding:0}
+.row{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.row.total{font-family:var(--display);font-weight:700;font-size:1.25rem}
+.empty{color:var(--mute);padding:40px 0;text-align:center}
+.form{display:grid;gap:14px;padding:12px 0 20px}
+.form label{display:grid;gap:6px;color:var(--mute);font-size:.82rem}
+.form input,.form select,.form textarea{background:var(--bg2);border:1px solid var(--line2);border-radius:4px;color:var(--fg);padding:10px 12px;font:inherit}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:var(--accent);outline:none}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pay label{border:1px solid var(--line2);border-radius:4px;padding:10px 12px;display:flex;gap:8px;align-items:center;color:var(--fg);cursor:pointer}
+.pay input{accent-color:var(--accent)}
+.done{text-align:center;padding:50px 10px;display:grid;gap:12px;justify-items:center}
+.done h3{font-family:var(--display);font-size:1.8rem}
+.done .mono{color:var(--accent)}
+.done p{color:var(--mute);max-width:32ch}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);opacity:0;z-index:80;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:4px;font-weight:500;font-size:.9rem;transition:.3s;pointer-events:none}
+.toast.on{transform:translate(-50%,0);opacity:1}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:20px}
+
+@media (max-width:900px){
+  .grid .card,.card:nth-child(1),.card:nth-child(2){grid-column:span 6}
+  .card:nth-child(5){grid-column:span 12}
+  .promise ul{grid-template-columns:1fr 1fr}
+  .promise li:nth-child(3){padding-left:0;border-left:0}
+  .promise li:nth-child(n+3){border-top:1px solid var(--line);margin-top:18px}
+  .modal{grid-template-columns:1fr;grid-template-rows:minmax(0,46%) minmax(0,1fr)}
+  .m-stage{margin:56px var(--gut) 0}
+  .m-panel{padding:20px var(--gut) 24px}
+}
+@media (max-width:700px){
+  .hero{height:290svh}
+  .hero-sticky{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:0}
+  .hero-stage{order:-1;min-height:250px}
+  .hero-copy{gap:12px;padding-block:12px 16px;justify-content:flex-end}
+  .hero h1{font-size:2.4rem}
+  .lede,.hint{display:none}
+  .chip{padding:6px 10px;font-size:.8rem}
+  .meter .bar{flex-basis:90px}
+  .nav a{display:none}
+  .co{width:98px;font-size:9.5px;padding:3px 6px}.co span{display:none}
+}
+@media (max-width:600px){
+  .grid .card,.card:nth-child(n){grid-column:span 12}
+  .stage{height:300px}
+  .promise ul{grid-template-columns:1fr}
+  .promise li+li,.promise li:nth-child(3){padding-left:0;border-left:0;border-top:1px solid var(--line);margin-top:14px}
+  .pay{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hint i{animation:none}.drawer,.toast{transition:none}}
+</style>
+
+<header class="top">
+  <a class="logo" href="#top" aria-label="Teardown home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="2" width="9" height="9" fill="#57e6d0"/><rect x="15" y="2" width="9" height="9" fill="none" stroke="#edf0f7" stroke-width="1.6"/><rect x="2" y="15" width="9" height="9" fill="none" stroke="#edf0f7" stroke-width="1.6"/><rect x="15" y="15" width="9" height="9" fill="#edf0f7"/></svg>
+    TEARDOWN
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a href="#shop">Shop</a>
+    <a href="#promise">Delivery</a>
+    <button class="cartbtn" id="cartBtn" aria-label="Open cart">Cart <b id="cartCount">0</b></button>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero" id="hero" aria-label="Exploded view of a featured product">
+    <div class="hero-sticky" id="heroSticky">
+      <div class="hero-copy">
+        <p class="mono eyebrow" id="heroEyebrow">Exploded view</p>
+        <h1>Buy what&rsquo;s inside.</h1>
+        <p class="lede">Every product here is shown taken apart, down to the last part. Scroll to open it. Drag to turn it.</p>
+        <div class="chips" id="chips" role="group" aria-label="Choose a product"></div>
+        <div class="hero-buy">
+          <span class="hero-price" id="heroPrice">Rs 0</span>
+          <button class="btn" id="heroAdd">Add to cart</button>
+          <button class="btn ghost" id="heroOpen">Open teardown</button>
+        </div>
+        <div class="meter mono"><span>Explosion</span><span class="bar"><i id="meterBar"></i></span><output id="meterOut">Assembled 0%</output></div>
+      </div>
+      <div class="hero-stage" id="heroStage">
+        <div class="hint mono"><i></i>Scroll to explode</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shop" id="shop">
+    <div class="shop-head">
+      <h2>Five products.<br>Every part on show.</h2>
+      <p>Hover a product to blow it apart. Open one to slide through its parts and read what each one is made of.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="promise" id="promise" aria-label="Delivery and service">
+    <ul>
+      <li><strong>Free delivery</strong><span>2 to 4 working days to Karachi, Lahore, Islamabad and most other cities.</span></li>
+      <li><strong>Cash on delivery</strong><span>Open the box, check the parts, then pay the rider.</span></li>
+      <li><strong>7-day returns</strong><span>Unhappy with it? Send it back in the original box.</span></li>
+      <li><strong>12-month warranty</strong><span>Every part is covered, not just the outside.</span></li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <span>Teardown. Objects, shown apart.</span>
+  <span>Prices in Pakistani rupees, GST included.</span>
+</footer>
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="overlay" aria-hidden="true"></div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mName">
+  <button class="m-close" id="mClose">Close &#x2715;</button>
+  <div class="m-stage" id="mStage"></div>
+  <div class="m-panel">
+    <p class="mono kind" id="mKind"></p>
+    <h2 id="mName"></h2>
+    <p id="mBlurb"></p>
+    <div class="specs" id="mSpecs"></div>
+    <div class="slider">
+      <label for="mSlide" class="mono"><span>Assembled</span><span>Exploded</span></label>
+      <input type="range" id="mSlide" min="0" max="100" value="100">
+    </div>
+    <div>
+      <p class="mono" style="margin-bottom:8px" id="mCount"></p>
+      <ol class="plist" id="mParts"></ol>
+    </div>
+    <div class="m-buy">
+      <span class="hero-price" id="mPrice"></span>
+      <button class="btn" id="mAdd">Add to cart</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-label="Cart">
+  <div class="d-head"><h2 id="dTitle">Your cart</h2><button class="link" id="dClose">Close</button></div>
+  <div class="d-body" id="dBody"></div>
+  <div class="d-foot" id="dFoot"></div>
+</aside>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)};
+var clamp=function(x,a,b){a=a==null?0:a;b=b==null?1:b;return Math.min(b,Math.max(a,x))};
+var sstep=function(a,b,x){x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
+var lerp=function(a,b,t){return a+(b-a)*t};
+var fmt=function(n){return 'Rs '+n.toLocaleString('en-US')};
+var REDUCED=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var TOUCH=window.matchMedia&&window.matchMedia('(hover: none)').matches;
+var ACC='#57e6d0';
+
+/* ---------- three helpers ---------- */
+var T=window.THREE;
+if(!T){document.getElementById('heroStage').insertAdjacentHTML('beforeend','<div class="nogl mono">3D engine could not load. Check your connection and reload.</div>');}
+
+var C=function(h){return new T.Color(h).convertSRGBToLinear();};
+var V=function(x,y,z){return new T.Vector3(x,y,z);};
+var mat=function(hex,o){return new T.MeshStandardMaterial(Object.assign({color:C(hex),roughness:.5,metalness:0},o||{}));};
+var metal=function(hex,r,o){return mat(hex,Object.assign({metalness:1,roughness:r==null?.3:r},o||{}));};
+var glassM=function(hex,op){return mat(hex,{roughness:.04,metalness:.15,transparent:true,opacity:op==null?.35:op,depthWrite:false,side:T.DoubleSide});};
+var glow=function(hex,i){return mat(hex,{emissive:C(hex),emissiveIntensity:i||2.4,roughness:.5});};
+var DS=function(m){m.side=T.DoubleSide;return m;};
+var G=function(){return new T.Group();};
+function M(geo,m,x,y,z){var o=new T.Mesh(geo,m);o.position.set(x||0,y||0,z||0);return o;}
+
+function rbox(w,h,d,r){
+  r=Math.min(r||.04,w/2*.9,h/2*.9,d/2*.9);
+  var W=w-2*r,H=h-2*r,rr=Math.min(r,W/2,H/2),x=W/2,y=H/2,s=new T.Shape();
+  s.moveTo(-x+rr,-y);s.lineTo(x-rr,-y);s.quadraticCurveTo(x,-y,x,-y+rr);s.lineTo(x,y-rr);s.quadraticCurveTo(x,y,x-rr,y);
+  s.lineTo(-x+rr,y);s.quadraticCurveTo(-x,y,-x,y-rr);s.lineTo(-x,-y+rr);s.quadraticCurveTo(-x,-y,-x+rr,-y);
+  var g=new T.ExtrudeGeometry(s,{depth:d-2*r,bevelEnabled:true,bevelThickness:r,bevelSize:r,bevelSegments:3,curveSegments:6});
+  g.translate(0,0,-(d-2*r)/2);
+  return g;
+}
+function slab(w,t,d,r){var g=rbox(w,d,t,r);g.rotateX(-Math.PI/2);return g;}
+function lathe(pts,seg){return new T.LatheGeometry(pts.map(function(p){return new T.Vector2(p[0],p[1]);}),seg||64);}
+function cylX(r1,r2,h,seg,open){var g=new T.CylinderGeometry(r1,r2,h,seg||40,1,!!open);g.rotateZ(-Math.PI/2);return g;}
+function cylZ(r1,r2,h,seg,open){var g=new T.CylinderGeometry(r1,r2,h,seg||48,1,!!open);g.rotateX(Math.PI/2);return g;}
+function torusX(R,r){var g=new T.TorusGeometry(R,r,12,48);g.rotateY(Math.PI/2);return g;}
+function torusZ(R,r){return new T.TorusGeometry(R,r,12,64);}
+
+function canvasTex(w,h,draw){
+  var c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+  var t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;return t;
+}
+function pcbTex(base){
+  return canvasTex(512,512,function(x,w,h){
+    var s=11,rnd=function(){s=(s*16807)%2147483647;return s/2147483647;};
+    x.fillStyle=base||'#0d4b45';x.fillRect(0,0,w,h);x.strokeStyle='#1f8a79';x.lineWidth=2.2;
+    for(var i=0;i<110;i++){x.beginPath();var px=rnd()*w,py=rnd()*h;x.moveTo(px,py);
+      for(var k=0;k<4;k++){if(k%2)px+=(rnd()-.5)*140;else py+=(rnd()-.5)*140;x.lineTo(px,py);}x.stroke();}
+    x.fillStyle='#d6b25a';for(i=0;i<200;i++)x.fillRect(rnd()*w,rnd()*h,4,4);
+    x.fillStyle='#0a0b0e';for(i=0;i<7;i++){var cw=30+rnd()*40,ch=24+rnd()*36;x.fillRect(rnd()*(w-cw),rnd()*(h-ch),cw,ch);}
+  });
+}
+function faceTex(){
+  return canvasTex(512,512,function(x,w,h){
+    x.fillStyle='#05070a';x.fillRect(0,0,w,h);x.translate(w/2,h/2);x.rotate(-Math.PI/2);
+    for(var i=0;i<60;i++){var a=i/60*Math.PI*2,big=i%5===0;x.strokeStyle=big?'#57e6d0':'#4a5568';x.lineWidth=big?5:2;x.beginPath();x.moveTo(Math.cos(a)*(big?205:216),Math.sin(a)*(big?205:216));x.lineTo(Math.cos(a)*236,Math.sin(a)*236);x.stroke();}
+    var rings=[[150,.78,'#ff6b6b'],[122,.55,'#57e6d0'],[94,.9,'#7aa7ff']];
+    rings.forEach(function(r){x.lineWidth=15;x.lineCap='round';x.strokeStyle='rgba(255,255,255,.08)';x.beginPath();x.arc(0,0,r[0],0,Math.PI*2);x.stroke();x.strokeStyle=r[2];x.beginPath();x.arc(0,0,r[0],-Math.PI/2,-Math.PI/2+Math.PI*2*r[1]);x.stroke();});
+    x.fillStyle='#edf0f7';x.textAlign='center';x.textBaseline='middle';x.font='700 70px sans-serif';x.fillText('10:09',0,-6);
+    x.fillStyle='#8d96ab';x.font='500 24px sans-serif';x.fillText('MON 12',0,48);
+  });
+}
+function grilleTex(){
+  var t=canvasTex(128,128,function(x,w,h){x.fillStyle='#fff';x.fillRect(0,0,w,h);x.fillStyle='#000';
+    for(var j=0;j<4;j++)for(var i=0;i<4;i++){var cx=16+i*32+(j%2?16:0);[cx,cx-128].forEach(function(px){x.beginPath();x.arc(px,16+j*32,8,0,Math.PI*2);x.fill();});}});
+  t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(28,10);t.encoding=T.LinearEncoding;return t;
+}
+
+/* ---------- product instances ---------- */
+function newInst(def){return {def:def,group:G(),parts:[]};}
+function add(I,o){
+  var p=Object.assign({qty:1,delay:0,spin:0,spinAxis:'z',callout:true,dir:V(0,1,0),dist:0},o);
+  p.dir=p.dir.clone().normalize();p.base=p.obj.position.clone();p.off=0;
+  I.group.add(p.obj);I.parts.push(p);return p;
+}
+function finish(I){
+  var d=I.def,b=new T.Box3();
+  I.group.updateMatrixWorld(true);
+  I.parts.forEach(function(p){
+    if(!p.center){b.setFromObject(p.obj);p.center=b.getCenter(new T.Vector3());}
+    p.mats=[];p.obj.traverse(function(o){if(o.material){o.material.userData.op=o.material.opacity;o.material.userData.tr=o.material.transparent;p.mats.push(o.material);}});
+  });
+  var pos=new Float32Array(I.parts.length*6),geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.BufferAttribute(pos,3));
+  I.tether=new T.LineSegments(geo,new T.LineBasicMaterial({color:C(ACC),transparent:true,opacity:0,depthWrite:false}));
+  I.tether.frustumCulled=false;I.group.add(I.tether);
+  var ring=new T.Mesh(new T.RingGeometry(d.ringR-.03,d.ringR,120),new T.MeshBasicMaterial({color:C(ACC),transparent:true,opacity:.45,side:T.DoubleSide,depthWrite:false}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(0,d.floorY,d.cz||0);I.group.add(ring);
+  var ring2=new T.Mesh(new T.RingGeometry(d.ringR*.62-.02,d.ringR*.62,96),new T.MeshBasicMaterial({color:C('#8d96ab'),transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false}));
+  ring2.rotation.x=-Math.PI/2;ring2.position.copy(ring.position);I.group.add(ring2);
+  var sh=new T.Mesh(new T.PlaneGeometry(d.ringR*2.1,d.ringR*2.1),new T.MeshBasicMaterial({map:SHADOW,transparent:true,opacity:.85,depthWrite:false}));
+  sh.rotation.x=-Math.PI/2;sh.position.set(0,d.floorY+.01,d.cz||0);I.group.add(sh);
+  I.group.position.set(0,-d.cy,-(d.cz||0));
+  I.total=I.parts.reduce(function(n,p){return n+(p.callout?p.qty:0);},0);
+  apply(I,0);
+}
+var SHADOW=null;
+function apply(I,v){
+  var pos=I.tether.geometry.attributes.position.array,sc=I.def.scale||1;
+  I.parts.forEach(function(p,i){
+    var k=sstep(p.delay,1,v),off=p.dist*sc*k;
+    p.off=off;p.obj.position.copy(p.base).addScaledVector(p.dir,off);
+    if(p.spin)p.obj.rotation[p.spinAxis]=p.spin*k;
+    var c=p.center,o=i*6;
+    pos[o]=c.x;pos[o+1]=c.y;pos[o+2]=c.z;
+    pos[o+3]=c.x+p.dir.x*off;pos[o+4]=c.y+p.dir.y*off;pos[o+5]=c.z+p.dir.z*off;
+  });
+  I.tether.geometry.attributes.position.needsUpdate=true;
+  I.tether.material.opacity=.5*sstep(.02,.22,v);
+}
+
+/* ---------- 1. Halo H1 headphones ---------- */
+function buildHeadphones(){
+  var I=newInst({cy:.93,fitW:4.9,fitH:2.5,floorY:-1.95,ringR:3.3,yaw0:.38,pitch:.1,scale:.82,f0:.66});
+  var steel=function(){return metal('#a3a9b7',.32);};
+  var o=G();o.add(M(new T.TorusGeometry(2.05,.09,16,100,Math.PI),steel(),0,.55,0));
+  add(I,{name:'Headband',spec:'Spring steel, 0.9 mm',obj:o,dir:V(0,1,0),dist:1.5});
+  o=G();var pad=M(new T.TorusGeometry(1.9,.16,14,56,1.5),mat('#1d2029',{roughness:.85}),0,.55,0);pad.rotation.z=Math.PI/2-.75;o.add(pad);
+  add(I,{name:'Headband pad',spec:'Knit over memory foam',obj:o,dir:V(0,1,0),dist:.75});
+  [1,-1].forEach(function(s){
+    var first=s>0,q=first?2:1;
+    o=G();o.add(M(new T.CylinderGeometry(.055,.055,1.5,16),steel(),s*2.05,-.2,0));
+    add(I,{name:'Slider arm',spec:'Stainless steel',qty:q,callout:first,obj:o,dir:V(s*.5,.6,0),dist:.9});
+    var g=G(),r=G();r.position.set(s*1.4,-.9,0);r.rotation.y=s<0?Math.PI:0;g.add(r);
+    var oc=G(),cush=M(torusX(.58,.2),mat('#1b1d24',{roughness:.9}),.12,0,0);cush.scale.x=.8;
+    var rr=G();rr.position.copy(r.position);rr.rotation.copy(r.rotation);rr.add(cush);oc.add(rr);
+    add(I,{name:'Ear cushion',spec:'Memory foam, protein leather',qty:q,callout:first,obj:oc,dir:V(s,0,0),dist:-.55});
+    var od=G();rr=G();rr.position.copy(r.position);rr.rotation.copy(r.rotation);od.add(rr);
+    rr.add(M(cylX(.22,.56,.2,40,true),DS(mat('#d7d2c4',{roughness:.8})),.46,0,0));
+    rr.add(M(torusX(.56,.04),mat('#0f1015',{roughness:.7}),.36,0,0));
+    rr.add(M(cylX(.3,.3,.22,32),metal('#5a6070',.4),.78,0,0));
+    rr.add(M(new T.SphereGeometry(.2,24,12),mat('#1c1e26',{roughness:.6}),.58,0,0));
+    add(I,{name:'40 mm driver',spec:'Beryllium-coated dynamic',qty:q,callout:first,obj:od,dir:V(s,0,0),dist:.5});
+    var ob=G();rr=G();rr.position.copy(r.position);rr.rotation.copy(r.rotation);ob.add(rr);
+    rr.add(M(rbox(.16,.8,.5,.04),metal('#cfd3dc',.4),.98,.0,-.2));
+    var pc=M(rbox(.05,.9,.7,.01),mat('#0e5c52',{roughness:.5}),1.1,0,.0);rr.add(pc);
+    rr.add(M(rbox(.06,.2,.2,.01),mat('#111318',{roughness:.4}),1.14,.15,.1));
+    add(I,{name:'Battery + board',spec:'Li-ion 600 mAh, BT 5.4',qty:q,callout:first,obj:ob,dir:V(s,0,0),dist:1.1});
+    var os=G();rr=G();rr.position.copy(r.position);rr.rotation.copy(r.rotation);os.add(rr);
+    var sh=lathe([[.84,.28],[.86,.4],[.87,.85],[.8,1.1],[.55,1.22],[.2,1.26],[0,1.26]],64);sh.rotateZ(-Math.PI/2);
+    rr.add(M(sh,DS(mat('#2b2f3b',{roughness:.5})),0,0,0));
+    rr.add(M(torusX(.85,.015),glow(ACC,3),.3,0,0));
+    add(I,{name:'Housing',spec:'Glass-fibre nylon',qty:q,callout:first,obj:os,dir:V(s,0,0),dist:1.9});
+    var op=G();rr=G();rr.position.copy(r.position);rr.rotation.copy(r.rotation);op.add(rr);
+    rr.add(M(cylX(.62,.62,.07,48),metal('#c4c8d2',.25),1.33,0,0));
+    rr.add(M(torusX(.5,.018),glow(ACC,3),1.375,0,0));
+    add(I,{name:'Touch plate',spec:'Brushed titanium',qty:q,callout:first,obj:op,dir:V(s,0,0),dist:2.6});
+  });
+  return I;
+}
+
+/* ---------- 2. Slate 75 keyboard ---------- */
+function buildKeyboard(){
+  var I=newInst({cy:3.0,fitW:4.35,fitH:3.9,floorY:-.45,ringR:4.7,yaw0:-.38,pitch:.44,scale:1,f0:.7});
+  var p=.52,rows=[[1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1.5,1,1,1,1,1,1,1,1,1,1,1,1.5],[1.75,1,1,1,1,1,1,1,1,1,1,2.25],[2.25,1,1,1,1,1,1,1,1,1,1,1.75],[1.25,1.25,1.25,6.25,1,1,1,1]];
+  var keys=[],W=14*p;
+  rows.forEach(function(r,ri){var x=0;r.forEach(function(u,ci){keys.push({x:(x+u/2)*p-W/2,z:(ri-2)*p,u:u,ri:ri,ci:ci,last:ci===r.length-1});x+=u;});});
+  var n=keys.length,o=G();
+  o.add(M(slab(7.9,.55,3.2,.18),mat('#262b3a',{roughness:.42,metalness:.55}),0,0,0));
+  o.add(M(slab(7.5,.02,2.8,.02),mat('#11141b',{roughness:.7}),0,.272,0));
+  add(I,{name:'Case',spec:'CNC aluminium, anodised',obj:o,dir:V(0,1,0),dist:0});
+  o=G();o.add(M(slab(7.2,.1,2.6,.05),metal('#c79a52',.3),0,-.08,0));
+  add(I,{name:'Brass weight',spec:'Solid brass, 410 g',obj:o,dir:V(0,1,0),dist:1.05,delay:0});
+  o=G();o.add(M(slab(7.3,.12,2.7,.04),mat('#171920',{roughness:.95}),0,.1,0));
+  add(I,{name:'Dampening foam',spec:'Poron + silicone sheet',obj:o,dir:V(0,1,0),dist:1.95});
+  var pt=pcbTex('#0d4b45');pt.repeat.set(1/7.4,1/2.7);pt.offset.set(.5,.5);pt.wrapS=pt.wrapT=T.ClampToEdgeWrapping;
+  o=G();o.add(M(slab(7.4,.05,2.7,.02),mat('#ffffff',{map:pt,roughness:.5}),0,.18,0));
+  add(I,{name:'PCB',spec:'Hot-swap, 1000 Hz, USB-C',obj:o,dir:V(0,1,0),dist:2.85});
+  o=G();o.add(M(slab(7.5,.05,2.8,.03),metal('#aab0bd',.35),0,.265,0));
+  add(I,{name:'Plate',spec:'Brushed aluminium',obj:o,dir:V(0,1,0),dist:3.8});
+  o=G();var sw=new T.InstancedMesh(slab(.36,.2,.36,.04),mat('#e9eef5',{roughness:.3,transparent:true,opacity:.82}),n);
+  var st=new T.InstancedMesh(slab(.1,.14,.1,.01),mat('#d94b4b',{roughness:.5}),n);
+  var cap=new T.InstancedMesh(slab(p-.04,.26,p-.04,.07),mat('#ffffff',{roughness:.55}),n);
+  var m4=new T.Matrix4(),q0=new T.Quaternion(),col=new T.Color();
+  keys.forEach(function(k,i){
+    m4.compose(V(k.x,.39,k.z),q0,V(1,1,1));sw.setMatrixAt(i,m4);
+    m4.compose(V(k.x,.52,k.z),q0,V(1,1,1));st.setMatrixAt(i,m4);
+    var sx=(k.u*p-.04)/(p-.04);
+    m4.compose(V(k.x,.64,k.z),q0,V(sx,1,1));cap.setMatrixAt(i,m4);
+    var hex='#e6e1d3';if((k.ri===0&&k.ci===0)||(k.ri===2&&k.last))hex=ACC;else if(k.u!==1)hex='#4a5166';
+    cap.setColorAt(i,col.copy(C(hex)));
+  });
+  [sw,st,cap].forEach(function(m){m.frustumCulled=false;});o.add(sw);
+  add(I,{name:'Switches',spec:'Linear, 45 g, lubed',qty:n,obj:o,center:V(0,.39,0),dir:V(0,1,0),dist:4.85});
+  o=G();o.add(st);o.add(cap);
+  add(I,{name:'Keycaps',spec:'PBT, dye-sublimated',qty:n,obj:o,center:V(0,.64,0),dir:V(0,1,0),dist:6.1});
+  return I;
+}
+
+/* ---------- 3. Orbit S watch ---------- */
+function buildWatch(){
+  var I=newInst({cy:0,fitW:3.7,fitH:3.5,floorY:-3.45,ringR:2.7,yaw0:.95,pitch:.2,scale:1,f0:.62});
+  var disc=function(r,t,m,z){return M(cylZ(r,r,t,64),m,0,0,z);};
+  var o=G();o.add(disc(.95,.12,mat('#e9e6df',{roughness:.2}),-.55));
+  [[.4,.3],[-.4,.3],[.4,-.3],[-.4,-.3]].forEach(function(a){var led=M(new T.CircleGeometry(.09,16),glow('#5cff9d',3),a[0],a[1],-.615);led.rotation.y=Math.PI;o.add(led);});
+  var dome=M(new T.SphereGeometry(.28,24,12,0,Math.PI*2,0,Math.PI/2),mat('#2a2e38',{roughness:.3}),0,0,-.61);dome.rotation.x=-Math.PI/2;o.add(dome);
+  add(I,{name:'Sensor back',spec:'Ceramic, 4-LED heart rate',obj:o,dir:V(0,0,-1),dist:1.5});
+  o=G();o.add(disc(.9,.18,metal('#c9ccd3',.45),-.35));
+  add(I,{name:'Battery',spec:'Li-ion 410 mAh',obj:o,dir:V(0,0,-1),dist:.9});
+  var pt=pcbTex('#0d4b45');
+  o=G();o.add(M(cylZ(.92,.92,.06,64),mat('#ffffff',{map:pt,roughness:.5}),0,0,-.15));
+  add(I,{name:'Mainboard',spec:'Dual-core, 2 GB, GPS',obj:o,dir:V(0,0,-1),dist:.35});
+  o=G();var ring=lathe([[.97,-.25],[1.17,-.25],[1.17,.25],[.97,.25],[.97,-.25]],72);ring.rotateX(Math.PI/2);
+  o.add(M(ring,DS(metal('#9ea4b2',.28)),0,0,0));
+  [1,-1].forEach(function(s){o.add(M(rbox(.5,.55,.2,.06),metal('#9ea4b2',.28),0,s*1.2,-.02));});
+  add(I,{name:'Case',spec:'Grade 5 titanium, 45 mm',obj:o,dir:V(0,0,1),dist:0});
+  o=G();o.add(M(cylX(.16,.16,.3,24),metal('#c4c8d2',.25),1.28,.15,0));o.add(M(cylX(.19,.19,.07,24),glow(ACC,2),1.46,.15,0));
+  add(I,{name:'Crown',spec:'Titanium, haptic dial',obj:o,dir:V(1,0,0),dist:.95});
+  var ft=faceTex();
+  o=G();o.add(M(cylZ(.92,.92,.05,64),new T.MeshStandardMaterial({map:ft,emissive:new T.Color(1,1,1),emissiveMap:ft,emissiveIntensity:.95,roughness:.6}),0,0,.2));
+  add(I,{name:'OLED display',spec:'1.9 in, 2000 nits',obj:o,dir:V(0,0,1),dist:1.0});
+  o=G();o.add(disc(1.0,.07,glassM('#bfe9ff',.28),.32));
+  add(I,{name:'Sapphire glass',spec:'Scratch-proof, AR coated',obj:o,dir:V(0,0,1),dist:1.9});
+  [1,-1].forEach(function(s){
+    o=G();o.add(M(rbox(1.1,1.5,.12,.05),mat('#1a8f80',{roughness:.75}),0,s*1.95,-.04));
+    add(I,{name:'Strap',spec:'Fluoroelastomer',qty:s>0?2:1,callout:s>0,obj:o,dir:V(0,s,0),dist:.6});
+  });
+  return I;
+}
+
+/* ---------- 4. Aperture 35 lens ---------- */
+function buildLens(){
+  var I=newInst({cy:0,cz:.95,fitW:4.5,fitH:2.2,floorY:-1.9,ringR:3.5,yaw0:1.0,pitch:.17,scale:1,f0:.6});
+  var o=G(),mr=lathe([[1.0,-.1],[1.22,-.1],[1.22,.1],[1.0,.1],[1.0,-.1]],64);mr.rotateX(Math.PI/2);
+  o.add(M(mr,DS(metal('#b7bcc8',.3)),0,0,-1.7));
+  for(var i=0;i<3;i++){var a=i*2.094+.4,tab=M(rbox(.3,.16,.1,.03),metal('#b7bcc8',.3),Math.cos(a)*1.27,Math.sin(a)*1.27,-1.7);tab.rotation.z=a;o.add(tab);}
+  for(i=0;i<8;i++){var b=i/8*Math.PI*2;o.add(M(new T.BoxGeometry(.07,.07,.03),metal('#d9b25c',.25),Math.cos(b)*1.1,Math.sin(b)*1.1,-1.8));}
+  add(I,{name:'Mount',spec:'Stainless steel, 8 contacts',obj:o,dir:V(0,0,-1),dist:2.1});
+  o=G();var re=M(new T.SphereGeometry(.55,40,20),glassM('#8ec8e8',.5),0,0,-1.3);re.scale.z=.4;o.add(re);o.add(M(torusZ(.56,.04),mat('#0c0d11',{roughness:.5}),0,0,-1.3));
+  add(I,{name:'Rear element',spec:'ED glass, 1 of 3',obj:o,dir:V(0,0,-1),dist:1.45});
+  o=G();var ar=lathe([[.82,-.02],[.95,-.02],[.95,.02],[.82,.02],[.82,-.02]],48);ar.rotateX(Math.PI/2);o.add(M(ar,DS(mat('#14161c',{roughness:.4,metalness:.6})),0,0,-.7));
+  for(i=0;i<9;i++){var c=i/9*Math.PI*2,bl=M(rbox(.5,.3,.015,.005),metal('#2a2d37',.35),Math.cos(c)*.6,Math.sin(c)*.6,-.7);bl.rotation.z=c+.55;o.add(bl);}
+  add(I,{name:'Aperture',spec:'9 rounded blades, f/1.4',obj:o,dir:V(0,0,-1),dist:.75,spin:.6,spinAxis:'z'});
+  o=G();var br=lathe([[1.0,-1.55],[1.12,-1.55],[1.12,-.5],[1.16,-.3],[1.16,.95],[1.1,1.05],[1.0,1.05]],72);br.rotateX(Math.PI/2);
+  o.add(M(br,DS(mat('#15171d',{roughness:.55,metalness:.25})),0,0,0));o.add(M(torusZ(1.165,.022),glow(ACC,2.6),0,0,.7));
+  add(I,{name:'Barrel',spec:'Magnesium alloy, sealed',obj:o,dir:V(0,0,1),dist:0});
+  o=G();var d1=M(new T.SphereGeometry(.82,40,20),glassM('#aee0ff',.42),0,0,.1);d1.scale.z=.26;var d2=M(new T.SphereGeometry(.8,40,20),glassM('#d0b8ff',.4),0,0,-.2);d2.scale.z=.22;o.add(d1);o.add(d2);
+  add(I,{name:'Cemented doublet',spec:'Corrects colour fringing',obj:o,dir:V(0,0,1),dist:.95});
+  o=G();var fr=lathe([[1.17,.05],[1.25,.05],[1.25,.85],[1.17,.85],[1.17,.05]],72);fr.rotateX(Math.PI/2);
+  o.add(M(fr,DS(mat('#101218',{roughness:.7})),0,0,0));
+  var ribs=new T.InstancedMesh(new T.BoxGeometry(.06,.1,.7),mat('#181a21',{roughness:.6}),48),m4=new T.Matrix4(),qq=new T.Quaternion();
+  for(i=0;i<48;i++){var th=i/48*Math.PI*2;qq.setFromAxisAngle(V(0,0,1),th);m4.compose(V(Math.cos(th)*1.27,Math.sin(th)*1.27,.45),qq,V(1,1,1));ribs.setMatrixAt(i,m4);}
+  ribs.frustumCulled=false;o.add(ribs);
+  add(I,{name:'Focus ring',spec:'Rubberised, 0.8 m minimum',obj:o,center:V(0,0,.45),dir:V(0,0,1),dist:1.6,spin:.8,spinAxis:'z'});
+  o=G();var fe=M(new T.SphereGeometry(.95,48,24),glassM('#a8e2ff',.5),0,0,.8);fe.scale.z=.36;o.add(fe);o.add(M(torusZ(.96,.05),mat('#0c0d11',{roughness:.5}),0,0,.8));
+  add(I,{name:'Front element',spec:'Aspherical, nano coating',obj:o,dir:V(0,0,1),dist:2.7});
+  o=G();var hd=lathe([[1.1,0],[1.25,0],[1.7,1.0],[1.55,1.0],[1.1,0]],64);hd.rotateX(Math.PI/2);
+  o.add(M(hd,DS(mat('#101218',{roughness:.65})),0,0,1.1));
+  add(I,{name:'Lens hood',spec:'Petal, carbon fibre',obj:o,dir:V(0,0,1),dist:3.6});
+  return I;
+}
+
+/* ---------- 5. Monolith M2 speaker ---------- */
+function buildSpeaker(){
+  var I=newInst({cy:2.7,fitW:4.4,fitH:4.2,floorY:-1.45,ringR:3.1,yaw0:.3,pitch:.2,scale:1,f0:.62});
+  var o=G();o.add(M(new T.CylinderGeometry(1.3,1.35,.14,64),mat('#0c0d10',{roughness:.9}),0,.06,0));
+  add(I,{name:'Rubber foot',spec:'Silicone, non-slip',obj:o,dir:V(0,-1,0),dist:1.0});
+  o=G();o.add(M(new T.CylinderGeometry(1.45,1.45,.22,64),metal('#8e95a4',.3),0,.27,0));
+  add(I,{name:'Base plate',spec:'Die-cast aluminium',obj:o,dir:V(0,-1,0),dist:.45});
+  o=G();for(var i=0;i<3;i++){var a=i/3*Math.PI*2;
+    o.add(M(new T.CylinderGeometry(.36,.36,1.2,32),mat('#1d3a3a',{roughness:.4,metalness:.5}),Math.cos(a)*.52,.98,Math.sin(a)*.52));
+    o.add(M(new T.CylinderGeometry(.37,.37,.08,32),metal('#cfd3dc',.3),Math.cos(a)*.52,1.6,Math.sin(a)*.52));}
+  add(I,{name:'Battery pack',spec:'3 x 21700 cells, 20 h',obj:o,dir:V(0,1,0),dist:.5});
+  var pt=pcbTex('#0d4b45');
+  o=G();o.add(M(new T.CylinderGeometry(1.32,1.32,.06,64),mat('#ffffff',{map:pt,roughness:.5}),0,1.85,0));
+  add(I,{name:'Mainboard',spec:'DSP, Bluetooth 5.4, USB-C',obj:o,dir:V(0,1,0),dist:1.25});
+  o=G();var cone=lathe([[.18,0],[.24,0],[1.05,.4],[1.12,.42]],64);
+  o.add(M(cone,DS(mat('#d7d2c4',{roughness:.8})),0,2.3,0));
+  var sur=M(new T.TorusGeometry(1.15,.05,12,64),mat('#0f1015',{roughness:.7}),0,2.72,0);sur.rotation.x=Math.PI/2;o.add(sur);
+  o.add(M(new T.CylinderGeometry(.5,.5,.35,40),metal('#5a6070',.4),0,2.1,0));
+  var dc=M(new T.SphereGeometry(.26,24,12,0,Math.PI*2,0,Math.PI/2),mat('#1c1e26',{roughness:.5}),0,2.34,0);o.add(dc);
+  add(I,{name:'Woofer',spec:'4 in, long-throw',obj:o,dir:V(0,1,0),dist:1.9,spin:.5,spinAxis:'y'});
+  var gt=grilleTex();
+  [1,-1].forEach(function(s){
+    var g=new T.CylinderGeometry(1.5,1.5,3.45,56,1,true,s>0?0:Math.PI,Math.PI);
+    var gm=DS(mat('#aab0bd',{roughness:.35,metalness:.85,alphaMap:gt,alphaTest:.5}));
+    o=G();o.add(M(g,gm,0,2.1,0));
+    add(I,{name:'Mesh grille',spec:'Anodised aluminium',qty:s>0?2:1,callout:s>0,obj:o,dir:V(s,0,0),dist:2.7});
+  });
+  o=G();o.add(M(new T.CylinderGeometry(1.5,1.46,.2,64),mat('#232733',{roughness:.5,metalness:.3}),0,3.95,0));
+  var led2=M(torusZ(1.2,.02),glow(ACC,3),0,4.06,0);led2.rotation.x=Math.PI/2;o.add(led2);
+  add(I,{name:'Touch cap',spec:'Capacitive, LED ring',obj:o,dir:V(0,1,0),dist:2.7});
+  return I;
+}
+
+var PRODUCTS=[
+  {id:'halo',name:'Halo H1',kind:'Wireless headphones',price:38900,build:buildHeadphones,
+   blurb:'Over-ear headphones with hybrid noise cancelling. Slide the headband, cushions, drivers and battery apart to see what the 48 hours of playback is made from.',
+   specs:['48 h battery','Hybrid ANC','Bluetooth 5.4','290 g']},
+  {id:'slate',name:'Slate 75',kind:'Mechanical keyboard',price:24500,build:buildKeyboard,
+   blurb:'A compact 75% board with a brass weight and hot-swap switches. Seven layers stack from the aluminium case up to the keycaps.',
+   specs:['75% layout','Hot-swap','Gasket mount','USB-C']},
+  {id:'orbit',name:'Orbit S',kind:'Smartwatch',price:52000,build:buildWatch,
+   blurb:'A titanium watch with a 2000-nit OLED. The back, battery and mainboard stack behind the case, the glass and display sit in front.',
+   specs:['5 day battery','GPS','50 m water resistance','45 mm']},
+  {id:'aperture',name:'Aperture 35',kind:'Prime lens, f/1.4',price:189000,build:buildLens,
+   blurb:'A fast 35 mm prime. Pull it apart along the optical axis to see the glass elements, the nine-blade aperture and the focus ring that turns as it opens.',
+   specs:['35 mm f/1.4','9 blades','Weather sealed','680 g']},
+  {id:'monolith',name:'Monolith M2',kind:'Portable speaker',price:31500,build:buildSpeaker,
+   blurb:'A cylinder speaker with a 4 inch woofer and a three-cell battery. The mesh grille splits in half and the stack lifts out from the top.',
+   specs:['20 h battery','360 degree sound','IP67','1.6 kg']}
+];
+var BYID={};PRODUCTS.forEach(function(p){BYID[p.id]=p;});
+
+if(!T)return;
+
+/* ---------- renderer, env, views ---------- */
+var canvas=$('#gl'),renderer;
+try{renderer=new T.WebGLRenderer({canvas:canvas,antialias:true,alpha:true,powerPreference:'high-performance'});}
+catch(e){$('#heroStage').insertAdjacentHTML('beforeend','<div class="nogl mono">Your browser could not start 3D graphics.</div>');return;}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.outputEncoding=T.sRGBEncoding;
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.setClearColor(0x000000,0);
+renderer.autoClear=false;
+
+SHADOW=canvasTex(128,128,function(x,w,h){var g=x.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(0,0,0,.75)');g.addColorStop(.6,'rgba(0,0,0,.25)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,w,h);});
+
+var ENV=(function(){
+  var s=new T.Scene();
+  s.add(new T.Mesh(new T.BoxGeometry(40,30,40),new T.MeshBasicMaterial({color:C('#1a2030'),side:T.BackSide})));
+  var panel=function(w,h,pos,hex,k){var m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:C(hex).multiplyScalar(k),side:T.DoubleSide}));m.position.copy(pos);m.lookAt(0,0,0);s.add(m);};
+  panel(16,9,V(0,13,3),'#ffffff',9);panel(5,16,V(-14,2,4),'#ffe9d2',5);panel(5,16,V(14,0,-2),ACC,4);
+  panel(14,3,V(0,-3,14),'#cfe3ff',2);panel(18,6,V(0,4,-15),'#9fb4ff',2.5);
+  var pm=new T.PMREMGenerator(renderer),t=pm.fromScene(s,.03).texture;pm.dispose();return t;
+})();
+
+var views=[];
+function makeView(el,opt){
+  var scene=new T.Scene();scene.environment=ENV;
+  var k=new T.DirectionalLight(0xffffff,1.5);k.position.set(4,6,6);scene.add(k);
+  var r=new T.DirectionalLight(C(ACC),1.4);r.position.set(-6,3,-5);scene.add(r);
+  scene.add(new T.AmbientLight(0xffffff,.25));
+  var cam=new T.PerspectiveCamera(26,1,.1,200),pivot=new T.Group();scene.add(pivot);
+  var v=Object.assign({el:el,scene:scene,cam:cam,pivot:pivot,insts:{},active:null,id:null,value:0,target:0,speed:5,dx:0,dy:0,vx:0,vy:0,drag:false,hl:-1,cos:null,layer:null,visible:true},opt||{});
+  views.push(v);return v;
+}
+function mount(v,id){
+  if(!v.insts[id]){var I=BYID[id].build();finish(I);v.insts[id]=I;v.pivot.add(I.group);}
+  Object.keys(v.insts).forEach(function(k){v.insts[k].group.visible=(k===id);});
+  v.active=v.insts[id];v.id=id;v.hl=-1;setHL(v,-1);
+}
+function setHL(v,i){
+  v.hl=i;
+  v.active.parts.forEach(function(p,j){
+    var dim=i>=0&&j!==i;
+    p.mats.forEach(function(m){
+      var want=dim?Math.min(.12,m.userData.op):m.userData.op,tr=dim?true:m.userData.tr;
+      if(m.opacity!==want||m.transparent!==tr){m.opacity=want;m.transparent=tr;m.needsUpdate=true;}
+    });
+  });
+}
+
+/* drag to turn */
+function enableDrag(v){
+  var st=null;
+  v.el.addEventListener('pointerdown',function(e){st={x:e.clientX,y:e.clientY};v.drag=true;try{v.el.setPointerCapture(e.pointerId);}catch(_){}});
+  v.el.addEventListener('pointermove',function(e){if(!st)return;var dx=e.clientX-st.x,dy=e.clientY-st.y;st.x=e.clientX;st.y=e.clientY;v.dx+=dx*.009;v.dy=clamp(v.dy+dy*.006,-.55,.55);v.vx=dx*.009;});
+  var end=function(){st=null;v.drag=false;};
+  v.el.addEventListener('pointerup',end);v.el.addEventListener('pointercancel',end);
+}
+
+/* callouts */
+var OV=$('#overlay'),NS='http://www.w3.org/2000/svg';
+function buildCos(v){
+  if(v.layer)v.layer.remove();
+  var L=document.createElement('div');L.className='layer';
+  var svg=document.createElementNS(NS,'svg');L.appendChild(svg);OV.appendChild(L);
+  v.layer=L;v.cos=[];
+  v.active.parts.forEach(function(p,i){
+    if(!p.callout)return;
+    var ln=document.createElementNS(NS,'line'),dot=document.createElementNS(NS,'circle');dot.setAttribute('r','3');
+    svg.appendChild(ln);svg.appendChild(dot);
+    var el=document.createElement('div');el.className='co';
+    el.innerHTML='<b></b><span></span>';el.firstChild.textContent=p.name+(p.qty>1?' ×'+p.qty:'');el.lastChild.textContent=p.spec;
+    L.appendChild(el);
+    v.cos.push({p:p,i:i,el:el,ln:ln,dot:dot});
+  });
+}
+var tmp=V(0,0,0);
+function layoutCos(v,rect,show){
+  if(!v.layer)return;
+  v.layer.style.display=show?'':'none';
+  if(!show)return;
+  var a=sstep(.5,.85,v.value),mid=rect.left+rect.width/2,narrow=rect.width<520,LW=narrow?98:156,Mg=10,gap=narrow?32:44;
+  v.scene.updateMatrixWorld(true);
+  v.cos.forEach(function(c){
+    tmp.copy(c.p.center).addScaledVector(c.p.dir,c.p.off);v.active.group.localToWorld(tmp);tmp.project(v.cam);
+    c.ax=rect.left+(tmp.x+1)/2*rect.width;c.ay=rect.top+(1-tmp.y)/2*rect.height;c.side=c.ax>mid?1:0;
+  });
+  [0,1].forEach(function(side){
+    var arr=v.cos.filter(function(c){return c.side===side;}).sort(function(x,y){return x.ay-y.ay;}),last=rect.top+6-gap;
+    arr.forEach(function(c){c.ly=Math.max(c.ay,last+gap);last=c.ly;});
+    var maxY=rect.bottom-26;
+    for(var i=arr.length-1;i>=0;i--){var lim=maxY-(arr.length-1-i)*gap;if(arr[i].ly>lim)arr[i].ly=lim;}
+  });
+  v.cos.forEach(function(c){
+    var lx=c.side?rect.right-Mg-LW:rect.left+Mg,ex=c.side?lx:lx+LW,w=v.hl<0||v.hl===c.i?1:.2;
+    c.el.className='co'+(c.side?' r':'');
+    c.el.style.transform='translate('+lx+'px,'+(c.ly-18)+'px)';
+    c.el.style.opacity=a*w;
+    c.ln.setAttribute('x1',c.ax);c.ln.setAttribute('y1',c.ay);c.ln.setAttribute('x2',ex);c.ln.setAttribute('y2',c.ly);
+    c.ln.style.opacity=a*w*.75;c.dot.setAttribute('cx',c.ax);c.dot.setAttribute('cy',c.ay);c.dot.style.opacity=a*w;
+  });
+}
+
+/* ---------- build the page ---------- */
+var heroEl=$('#heroStage'),hero=makeView(heroEl,{speed:5,hero:true});
+enableDrag(hero);
+
+var grid=$('#grid'),cardViews=[];
+PRODUCTS.forEach(function(p){
+  var art=document.createElement('article');art.className='card';art.dataset.id=p.id;
+  art.innerHTML='<div class="stage" tabindex="0" role="button" aria-label="Open teardown of '+p.name+'"><span class="tag mono">'+p.kind+'</span><span class="tag r mono">Exploded</span></div>'+
+   '<div class="meta"><div><h3>'+p.name+'</h3><p class="kind">'+p.kind+'</p></div><span class="price">'+fmt(p.price)+'</span></div>'+
+   '<div class="card-foot"><span class="mono parts"></span><button class="add" data-add="'+p.id+'">Add to cart</button></div>';
+  grid.appendChild(art);
+  var stage=$('.stage',art),v=makeView(stage,{speed:4,card:true,pid:p.id});
+  mount(v,p.id);v.cardEl=art;cardViews.push(v);
+  $('.parts',art).textContent=v.active.total+' parts';
+  var on=function(){v.target=1;},off=function(){v.target=0;};
+  art.addEventListener('mouseenter',on);art.addEventListener('mouseleave',off);
+  art.addEventListener('focusin',on);art.addEventListener('focusout',off);
+  stage.addEventListener('click',function(){openModal(p.id);});
+  stage.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openModal(p.id);}});
+});
+
+var chips=$('#chips');
+PRODUCTS.forEach(function(p){
+  var b=document.createElement('button');b.className='chip';b.textContent=p.name;b.dataset.id=p.id;b.setAttribute('aria-pressed','false');
+  b.addEventListener('click',function(){setHero(p.id,true);});chips.appendChild(b);
+});
+function setHero(id,reset){
+  var p=BYID[id];
+  mount(hero,id);buildCos(hero);
+  if(reset){hero.value=0;idleT=1.2;}
+  $('#heroEyebrow').textContent='Exploded view · '+p.name+' · '+p.kind;
+  $('#heroPrice').textContent=fmt(p.price);
+  Array.prototype.forEach.call(chips.children,function(c){c.setAttribute('aria-pressed',String(c.dataset.id===id));});
+}
+var idleT=0;
+setHero('halo',false);
+$('#heroAdd').addEventListener('click',function(){addToCart(hero.id);});
+$('#heroOpen').addEventListener('click',function(){openModal(hero.id);});
+
+/* ---------- modal ---------- */
+var modal=$('#modal'),mStage=$('#mStage'),mv=makeView(mStage,{speed:6,modal:true,visible:false});
+enableDrag(mv);
+var mOpen=false,lastFocus=null,slide=$('#mSlide');
+function openModal(id){
+  var p=BYID[id];lastFocus=document.activeElement;
+  mount(mv,id);buildCos(mv);mv.value=0;mv.target=1;mv.dx=0;mv.dy=0;slide.value=100;
+  $('#mKind').textContent=p.kind;$('#mName').textContent=p.name;$('#mBlurb').textContent=p.blurb;
+  $('#mPrice').textContent=fmt(p.price);
+  $('#mSpecs').innerHTML=p.specs.map(function(s){return '<span>'+s+'</span>';}).join('');
+  $('#mCount').textContent=mv.active.total+' parts, '+mv.cos.length+' listed';
+  var ul=$('#mParts');ul.innerHTML='';
+  mv.cos.forEach(function(c,i){
+    var li=document.createElement('li');li.tabIndex=0;
+    li.innerHTML='<span class="n">'+String(i+1).padStart(2,'0')+'</span><span class="t"></span><span class="q"></span><span class="s"></span>';
+    li.querySelector('.t').textContent=c.p.name;li.querySelector('.s').textContent=c.p.spec;li.querySelector('.q').textContent=c.p.qty>1?'×'+c.p.qty:'';
+    var h=function(){setHL(mv,c.i);li.classList.add('on');},u=function(){setHL(mv,-1);li.classList.remove('on');};
+    li.addEventListener('mouseenter',h);li.addEventListener('mouseleave',u);li.addEventListener('focus',h);li.addEventListener('blur',u);
+    ul.appendChild(li);
+  });
+  modal.hidden=false;document.body.classList.add('lock');mOpen=true;mv.visible=true;
+  $('#mClose').focus({preventScroll:true});
+}
+function closeModal(){
+  modal.hidden=true;document.body.classList.remove('lock');mOpen=false;mv.visible=false;
+  if(mv.layer)mv.layer.style.display='none';
+  if(lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true});
+}
+$('#mClose').addEventListener('click',closeModal);
+slide.addEventListener('input',function(){mv.target=slide.value/100;});
+$('#mAdd').addEventListener('click',function(){addToCart(mv.id);});
+
+/* ---------- cart ---------- */
+var cart=[];try{cart=JSON.parse(localStorage.getItem('td-cart')||'[]').filter(function(l){return BYID[l.id];});}catch(e){cart=[];}
+var drawer=$('#drawer'),scrim=$('#scrim'),dBody=$('#dBody'),dFoot=$('#dFoot'),dTitle=$('#dTitle'),step='cart',toastT=0;
+function save(){try{localStorage.setItem('td-cart',JSON.stringify(cart));}catch(e){}}
+function count(){return cart.reduce(function(n,l){return n+l.qty;},0);}
+function total(){return cart.reduce(function(n,l){return n+l.qty*BYID[l.id].price;},0);}
+function addToCart(id){
+  var l=cart.filter(function(x){return x.id===id;})[0];
+  if(l)l.qty++;else cart.push({id:id,qty:1});
+  save();renderCart();toast(BYID[id].name+' added to cart');
+}
+function toast(t){var el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on');},1900);}
+function renderCart(){
+  $('#cartCount').textContent=count();
+  if(drawer.hidden)return;
+  if(step==='cart'){
+    dTitle.textContent='Your cart';
+    if(!cart.length){dBody.innerHTML='<p class="empty">Your cart is empty. Hover a product to see what is inside, then add it.</p>';dFoot.innerHTML='';return;}
+    dBody.innerHTML=cart.map(function(l){var p=BYID[l.id];
+      return '<div class="line"><div><h3>'+p.name+'</h3><p class="kind">'+p.kind+'</p></div><span class="price">'+fmt(p.price*l.qty)+'</span>'+
+      '<div class="qty"><button data-q="-1" data-id="'+l.id+'" aria-label="Fewer">&minus;</button><output>'+l.qty+'</output><button data-q="1" data-id="'+l.id+'" aria-label="More">+</button></div>'+
+      '<button class="link" data-rm="'+l.id+'" style="justify-self:end">Remove</button></div>';}).join('');
+    dFoot.innerHTML='<div class="row"><span>Subtotal</span><span>'+fmt(total())+'</span></div><div class="row"><span>Delivery</span><span>Free</span></div><div class="row total"><span>Total</span><span>'+fmt(total())+'</span></div><button class="btn" id="goCheck">Checkout</button>';
+  }else if(step==='checkout'){
+    dTitle.textContent='Checkout';
+    dBody.innerHTML='<form class="form" id="coForm" novalidate><label for="fName">Full name<input id="fName" required autocomplete="name"></label>'+
+     '<label for="fPhone">Mobile number<input id="fPhone" type="tel" required autocomplete="tel" placeholder="03XX XXXXXXX"></label>'+
+     '<label for="fCity">City<select id="fCity"><option>Karachi</option><option>Lahore</option><option>Islamabad</option><option>Rawalpindi</option><option>Faisalabad</option><option>Peshawar</option><option>Multan</option><option>Quetta</option><option>Other city</option></select></label>'+
+     '<label for="fAddr">Delivery address<textarea id="fAddr" rows="3" required autocomplete="street-address"></textarea></label>'+
+     '<div class="pay" role="radiogroup" aria-label="Payment"><label for="pCod"><input type="radio" name="pay" id="pCod" checked>Cash on delivery</label><label for="pCard"><input type="radio" name="pay" id="pCard">Card on delivery</label></div>'+
+     '<p class="mono" id="fErr" style="color:#ff8a8a" hidden></p></form>';
+    dFoot.innerHTML='<div class="row total"><span>Total</span><span>'+fmt(total())+'</span></div><button class="btn" id="placeBtn">Place order</button><button class="link" id="backCart">Back to cart</button><p class="mono" style="color:var(--mute);text-transform:none;letter-spacing:0">Demo checkout. No order is placed and nothing is charged.</p>';
+  }else{
+    dTitle.textContent='Order received';
+    dBody.innerHTML='<div class="done"><p class="mono">Order TD-'+(Math.floor(Math.random()*9000)+1000)+'</p><h3>Thank you.</h3><p>This is a demo store, so nothing was ordered or charged. In a live store your parts would be on their way.</p></div>';
+    dFoot.innerHTML='<button class="btn" id="doneBtn">Keep shopping</button>';
+  }
+}
+function openDrawer(){drawer.hidden=false;scrim.hidden=false;step='cart';renderCart();document.body.classList.add('lock');$('#dClose').focus({preventScroll:true});}
+function closeDrawer(){drawer.hidden=true;scrim.hidden=true;if(!mOpen)document.body.classList.remove('lock');}
+$('#cartBtn').addEventListener('click',openDrawer);$('#dClose').addEventListener('click',closeDrawer);scrim.addEventListener('click',closeDrawer);
+drawer.addEventListener('click',function(e){
+  var t=e.target;if(!(t instanceof Element))return;
+  var q=t.closest('[data-q]'),rm=t.closest('[data-rm]');
+  if(q){var l=cart.filter(function(x){return x.id===q.dataset.id;})[0];l.qty+=Number(q.dataset.q);if(l.qty<1)cart=cart.filter(function(x){return x!==l;});save();renderCart();}
+  else if(rm){cart=cart.filter(function(x){return x.id!==rm.dataset.rm;});save();renderCart();}
+  else if(t.id==='goCheck'){step='checkout';renderCart();}
+  else if(t.id==='backCart'){step='cart';renderCart();}
+  else if(t.id==='placeBtn'){
+    var f=['fName','fPhone','fAddr'].map(function(id){return $('#'+id);}),bad=f.filter(function(i){return !i.value.trim();});
+    var err=$('#fErr');
+    if(bad.length){err.textContent='Please fill in your name, phone and address.';err.hidden=false;bad[0].focus();return;}
+    cart=[];save();step='done';renderCart();$('#cartCount').textContent='0';
+  }
+  else if(t.id==='doneBtn'){closeDrawer();}
+});
+document.addEventListener('click',function(e){var b=e.target instanceof Element&&e.target.closest('[data-add]');if(b){e.stopPropagation();addToCart(b.dataset.add);}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(!drawer.hidden)closeDrawer();else if(mOpen)closeModal();}});
+renderCart();
+
+/* ---------- loop ---------- */
+var heroSec=$('#hero'),sticky=$('#heroSticky'),header=$('.top'),bar=$('#meterBar'),out=$('#meterOut'),last=performance.now(),tt=0,lastLabel='';
+function heroP(){
+  var r=heroSec.getBoundingClientRect(),hh=header.offsetHeight,tot=heroSec.offsetHeight-sticky.offsetHeight;
+  return clamp((hh-r.top)/Math.max(1,tot));
+}
+function resize(){
+  var w=canvas.clientWidth,h=canvas.clientHeight,pr=renderer.getPixelRatio();
+  if(canvas.width!==Math.round(w*pr)||canvas.height!==Math.round(h*pr))renderer.setSize(w,h,false);
+}
+function drawView(v,rect){
+  var w=rect.width,h=rect.height,I=v.active,d=I.def,asp=w/h;
+  v.cam.aspect=asp;
+  var f=lerp(d.f0||.65,1,sstep(0,1,v.value));
+  var dist=Math.max(d.fitH,d.fitW/asp)/Math.tan(v.cam.fov*Math.PI/360)*1.1*f+2;
+  v.cam.position.set(0,0,dist);v.cam.near=Math.max(.1,dist-14);v.cam.far=dist+30;v.cam.lookAt(0,0,0);v.cam.updateProjectionMatrix();
+  var y=Math.floor(canvas.clientHeight-rect.bottom);
+  renderer.setViewport(rect.left,y,w,h);renderer.setScissor(rect.left,y,w,h);renderer.clearDepth();
+  renderer.render(v.scene,v.cam);
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt=Math.min(.05,(now-last)/1000);last=now;tt+=dt;
+  if(document.hidden)return;
+  resize();
+  var vh=window.innerHeight,p=heroP();
+  /* hero explosion target */
+  if(p<.012&&!hero.drag&&!REDUCED){idleT+=dt;var w=(idleT%11)/11;hero.target=sstep(.12,.42,w)*(1-sstep(.62,.92,w));}
+  else hero.target=sstep(.05,.55,p);
+  /* card auto-explode on touch */
+  if(TOUCH)cardViews.forEach(function(v){var r=v.el.getBoundingClientRect(),c=(r.top+r.bottom)/2/vh;v.target=(c>.28&&c<.72)?1:0;});
+  renderer.setScissorTest(false);renderer.clear();renderer.setScissorTest(true);
+  views.forEach(function(v){
+    if(!v.active)return;
+    var rect=v.el.getBoundingClientRect(),vis=rect.width>8&&rect.height>8&&rect.bottom>0&&rect.top<vh&&rect.right>0&&rect.left<window.innerWidth;
+    if(v.modal)vis=vis&&mOpen;else if(mOpen)vis=false;
+    var show=vis;
+    if(vis){
+      v.value+=(v.target-v.value)*(1-Math.exp(-dt*v.speed));
+      if(Math.abs(v.target-v.value)<.0005)v.value=v.target;
+      if(!v.drag){v.dx+=v.vx;v.vx*=.93;}
+      var sway=REDUCED?0:Math.sin(tt*.42+(v.pid?v.pid.length:0))*.28;
+      v.pivot.rotation.y=v.active.def.yaw0+sway+v.dx;v.pivot.rotation.x=v.active.def.pitch+v.dy;
+      apply(v.active,v.value);
+      drawView(v,rect);
+    }
+    if(v.cos)layoutCos(v,rect,show&&(v.hero||v.modal));
+  });
+  renderer.setScissorTest(false);
+  /* hero meter */
+  var pct=Math.round(hero.value*100);bar.style.width=pct+'%';
+  var label=pct<6?'Assembled':pct<92?'Separating':'Exploded';out.textContent=label+' '+pct+'%';
+}
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
